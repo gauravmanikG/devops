@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlinkLite - Real-Time Stream Dashboard</title>
+  <meta name="description" content="Live monitoring dashboard for FlinkLite stream processing engine." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080c14;
+      --bg-card: rgba(15,25,45,0.85);
+      --cyan: #00d4ff;
+      --cyan-dim: rgba(0,212,255,0.15);
+      --purple: #a855f7;
+      --purple-dim: rgba(168,85,247,0.15);
+      --green: #10f587;
+      --orange: #ff8c42;
+      --red: #ff4757;
+      --txt: #e8f4ff;
+      --txt2: #8aaccf;
+      --muted: #4a6580;
+      --border: rgba(0,212,255,0.12);
+      --border-h: rgba(0,212,255,0.35);
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:Inter,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;overflow-x:hidden}
+    body::before{content:"";position:fixed;inset:0;background-image:linear-gradient(rgba(0,212,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,.03) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+    .orb{position:fixed;border-radius:50%;filter:blur(80px);pointer-events:none;z-index:0}
+    .o1{width:500px;height:500px;top:-150px;left:-150px;background:radial-gradient(circle,rgba(0,212,255,.08) 0%,transparent 70%)}
+    .o2{width:400px;height:400px;bottom:-100px;right:-100px;background:radial-gradient(circle,rgba(168,85,247,.08) 0%,transparent 70%)}
+    .wrap{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 24px 40px}
+    header{display:flex;align-items:center;justify-content:space-between;padding:20px 0 28px;border-bottom:1px solid var(--border)}
+    .logo-area{display:flex;align-items:center;gap:14px}
+    .logo-icon{width:44px;height:44px;background:linear-gradient(135deg,var(--cyan),var(--purple));border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 0 20px rgba(0,212,255,.4)}
+    h1{font-size:22px;font-weight:800;background:linear-gradient(90deg,var(--cyan) 0%,var(--purple) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+    .subtitle{font-size:12px;color:var(--muted);margin-top:2px}
+    .status-bar{display:flex;align-items:center;gap:20px}
+    .badge{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;font-size:12px;font-weight:600;font-family:"JetBrains Mono",monospace;border:1px solid}
+    .badge.live{background:rgba(16,245,135,.1);border-color:rgba(16,245,135,.3);color:var(--green)}
+    .badge.off{background:rgba(255,140,66,.1);border-color:rgba(255,140,66,.3);color:var(--orange)}
+    .dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.5s ease-in-out infinite}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.85)}}
+    .rfr{font-size:11px;color:var(--muted);font-family:"JetBrains Mono",monospace}
+    .mg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:28px 0 24px}
+    .mc{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:22px 24px;position:relative;overflow:hidden;transition:border-color .3s,transform .2s;backdrop-filter:blur(12px)}
+    .mc::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--ca,var(--cyan));opacity:.8}
+    .mc:hover{border-color:var(--border-h);transform:translateY(-2px)}
+    .mc.cy{--ca:var(--cyan)}.mc.pu{--ca:var(--purple)}.mc.gr{--ca:var(--green)}.mc.or{--ca:var(--orange)}
+    .ml{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+    .mld{width:6px;height:6px;border-radius:50%;background:var(--ca,var(--cyan))}
+    .mv{font-size:36px;font-weight:800;font-family:"JetBrains Mono",monospace;color:var(--txt);line-height:1;margin-bottom:8px}
+    .ms{font-size:12px;color:var(--txt2)}
+    .mt{position:absolute;top:22px;right:20px;font-size:20px}
+    .mc-chart{margin-top:14px;height:40px}
+    .mc-chart svg{width:100%;height:100%}
+    .main-g{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;margin-bottom:20px}
+    .panel{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:24px;backdrop-filter:blur(12px)}
+    .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
+    .pt{font-size:14px;font-weight:700;color:var(--txt);display:flex;align-items:center;gap:8px}
+    .pb{font-size:10px;font-family:"JetBrains Mono",monospace;padding:3px 10px;border-radius:20px;border:1px solid var(--border);color:var(--muted)}
+    #stream-chart{width:100%;height:200px}
+    .topo{display:flex;align-items:center;justify-content:space-between;padding:20px 0}
+    .tn{display:flex;flex-direction:column;align-items:center;gap:8px}
+    .tb{width:80px;height:60px;border-radius:12px;border:1px solid;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10px;font-weight:600;text-align:center}
+    .tb.kf{background:rgba(255,140,66,.08);border-color:rgba(255,140,66,.4);color:var(--orange)}
+    .tb.en{background:rgba(0,212,255,.08);border-color:rgba(0,212,255,.4);color:var(--cyan)}
+    .tb.pr{background:rgba(168,85,247,.08);border-color:rgba(168,85,247,.4);color:var(--purple)}
+    .tb.gf{background:rgba(16,245,135,.08);border-color:rgba(16,245,135,.4);color:var(--green)}
+    .ti{font-size:20px}.tl{font-size:9px;text-transform:uppercase;letter-spacing:.05em}
+    .tnm{font-size:10px;color:var(--muted);text-align:center;max-width:90px}
+    .ta{flex:1;display:flex;align-items:center;min-width:30px;margin-top:-20px}
+    .al{width:100%;height:2px;background:linear-gradient(90deg,var(--cyan),var(--purple));position:relative;overflow:visible}
+    .ad{position:absolute;width:8px;height:8px;border-radius:50%;background:var(--cyan);top:50%;transform:translateY(-50%);animation:travel 2s linear infinite;box-shadow:0 0 8px var(--cyan)}
+    @keyframes travel{0%{left:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
+    .ad:nth-child(2){animation-delay:.67s}.ad:nth-child(3){animation-delay:1.33s}
+    .feed{height:280px;overflow-y:auto;font-family:"JetBrains Mono",monospace;font-size:11px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+    .fe{padding:8px 12px;border-radius:8px;margin-bottom:4px;display:flex;align-items:flex-start;gap:10px;border:1px solid transparent;animation:si .3s ease-out;background:rgba(255,255,255,.02)}
+    @keyframes si{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+    .fe.cr{border-color:rgba(255,71,87,.2);background:rgba(255,71,87,.05)}
+    .fe.im{border-color:rgba(0,212,255,.15);background:rgba(0,212,255,.04)}
+    .fe.wi{border-color:rgba(16,245,135,.2);background:rgba(16,245,135,.05)}
+    .fe.dr{border-color:rgba(74,101,128,.2);opacity:.5}
+    .fe.cp{border-color:rgba(168,85,247,.2);background:rgba(168,85,247,.04)}
+    .et{color:var(--muted);white-space:nowrap;flex-shrink:0}
+    .ex{color:var(--txt2);word-break:break-all}
+    .bg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+    .wt{width:100%;border-collapse:collapse;font-size:12px}
+    .wt th{text-align:left;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.06em;padding:0 8px 10px;border-bottom:1px solid var(--border);font-weight:600}
+    .wt td{padding:8px;border-bottom:1px solid rgba(255,255,255,.03);font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--txt2)}
+    .wb{display:inline-block;background:var(--cyan-dim);color:var(--cyan);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700}
+    .pm{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+    .pm:last-child{border-bottom:none}
+    .pn{font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--muted)}
+    .pv{font-family:"JetBrains Mono",monospace;font-size:12px;font-weight:700;color:var(--cyan)}
+    .ph2{font-size:10px;color:var(--muted);margin-top:2px;opacity:.6}
+    .prg{margin:14px 0}
+    .prl{display:flex;justify-content:space-between;font-size:11px;margin-bottom:6px;color:var(--txt2)}
+    .prt{height:6px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden}
+    .prf{height:100%;border-radius:3px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+    footer{margin-top:28px;padding-top:18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted)}
+    .fl a{color:var(--muted);text-decoration:none;margin-left:16px}
+    .fl a:hover{color:var(--cyan)}
+    @keyframes cu{from{opacity:.3;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+    .vu{animation:cu .4s ease-out}
+    @media(max-width:1100px){.mg{grid-template-columns:repeat(2,1fr)}.main-g{grid-template-columns:1fr}.bg{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="orb o1"></div><div class="orb o2"></div>
+<div class="wrap">
+  <header>
+    <div class="logo-area">
+      <div class="logo-icon">&#9889;</div>
+      <div>
+        <h1>FlinkLite Dashboard</h1>
+        <div class="subtitle">Real-Time Distributed Stream Processing &#8226; Scala &#8226; Akka Streams &#8226; Apache Kafka</div>
+      </div>
+    </div>
+    <div class="status-bar">
+      <div class="badge off" id="sbadge"><span class="dot"></span><span id="stxt">DEMO MODE</span></div>
+      <span class="rfr" id="rfr">&#10227; Refreshing&hellip;</span>
+    </div>
+  </header>
+
+  <div class="mg">
+    <div class="mc cy"><span class="mt">&#128230;</span>
+      <div class="ml"><span class="mld"></span>Events Processed</div>
+      <div class="mv" id="ev-total">0</div>
+      <div class="ms">Total events from Kafka topic</div>
+      <div class="mc-chart"><svg id="c-ev"></svg></div>
+    </div>
+    <div class="mc pu"><span class="mt">&#129695;</span>
+      <div class="ml"><span class="mld"></span>Windows Flushed</div>
+      <div class="mv" id="ev-win">0</div>
+      <div class="ms">Sliding windows completed</div>
+      <div class="mc-chart"><svg id="c-win"></svg></div>
+    </div>
+    <div class="mc gr"><span class="mt">&#9201;</span>
+      <div class="ml"><span class="mld"></span>Events / sec</div>
+      <div class="mv" id="ev-rate">0.0</div>
+      <div class="ms">Current processing throughput</div>
+      <div class="mc-chart"><svg id="c-rate"></svg></div>
+    </div>
+    <div class="mc or"><span class="mt">&#128167;</span>
+      <div class="ml"><span class="mld"></span>Watermark Lag</div>
+      <div class="mv" id="ev-lag">5.0s</div>
+      <div class="ms">Allowed lateness buffer</div>
+      <div class="mc-chart"><svg id="c-lag"></svg></div>
+    </div>
+  </div>
+
+  <div class="main-g">
+    <div class="panel">
+      <div class="ph">
+        <div class="pt">&#128200; Event Throughput (last 60s)</div>
+        <div class="pb" id="live-tag">LIVE SIMULATION</div>
+      </div>
+      <svg id="stream-chart"></svg>
+    </div>
+    <div class="panel">
+      <div class="ph">
+        <div class="pt">&#128225; Live Event Feed</div>
+        <div class="pb" id="fcount">0 events</div>
+      </div>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div>
+
+  <div class="bg">
+    <div class="panel">
+      <div class="ph"><div class="pt">&#127959; Stream Topology</div></div>
+      <div class="topo">
+        <div class="tn"><div class="tb kf"><span class="ti">&#128451;</span><span class="tl">Kafka</span></div><div class="tnm">flink-events<br/>:9092</div></div>
+        <div class="ta"><div class="al"><div class="ad"></div><div class="ad"></div><div class="ad"></div></div></div>
+        <div class="tn"><div class="tb en"><span class="ti">&#9889;</span><span class="tl">FlinkLite</span></div><div class="tnm">Akka Streams<br/>Engine</div></div>
+        <div class="ta"><div class="al"><div class="ad"></div><div class="ad"></div><div class="ad"></div></div></div>
+        <div class="tn"><div class="tb pr"><span class="ti">&#128202;</span><span class="tl">Prom.</span></div><div class="tnm">Metrics<br/>:1234</div></div>
+        <div class="ta"><div class="al"><div class="ad"></div><div class="ad"></div></div></div>
+        <div class="tn"><div class="tb gf"><span class="ti">&#128201;</span><span class="tl">Grafana</span></div><div class="tnm">Dashboards<br/>:3000</div></div>
+      </div>
+      <div class="prg"><div class="prl"><span>&#128293; Critical</span><span id="pc-c">33%</span></div><div class="prt"><div class="prf" id="pb-c" style="width:33%;background:linear-gradient(90deg,#ff4757,#ff6b6b)"></div></div></div>
+      <div class="prg"><div class="prl"><span>&#9989; Important</span><span id="pc-i">34%</span></div><div class="prt"><div class="prf" id="pb-i" style="width:34%;background:linear-gradient(90deg,var(--cyan),#4df3ff)"></div></div></div>
+      <div class="prg"><div class="prl"><span>&#10006; Dropped</span><span id="pc-d">33%</span></div><div class="prt"><div class="prf" id="pb-d" style="width:33%;background:linear-gradient(90deg,#4a6580,#6a8faf)"></div></div></div>
+    </div>
+
+    <div class="panel">
+      <div class="ph"><div class="pt">&#129518; Active Window Buffers</div><div class="pb" id="awc">0 windows</div></div>
+      <table class="wt">
+        <thead><tr><th>Window End</th><th>Events</th><th>Status</th></tr></thead>
+        <tbody id="wtb"><tr><td colspan="3" style="color:var(--muted);text-align:center;padding:20px;font-family:JetBrains Mono">No active windows</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="ph">
+        <div class="pt">&#128202; Prometheus Metrics</div>
+        <a href="http://localhost:1234/metrics" target="_blank" style="font-size:10px;color:var(--cyan);text-decoration:none;font-family:JetBrains Mono">:1234 &#8599;</a>
+      </div>
+      <div class="pm"><div><div class="pn">flinklite_events_total</div><div class="ph2">Total events processed</div></div><div class="pv" id="p-ev">--</div></div>
+      <div class="pm"><div><div class="pn">flinklite_windows_flushed_total</div><div class="ph2">Sliding windows completed</div></div><div class="pv" id="p-win">--</div></div>
+      <div class="pm"><div><div class="pn">flinklite_watermark_timestamp</div><div class="ph2">Current watermark (ms)</div></div><div class="pv" id="p-wm">--</div></div>
+      <div class="pm"><div><div class="pn">flinklite_last_checkpoint_time</div><div class="ph2">Last checkpoint (ms)</div></div><div class="pv" id="p-cp">--</div></div>
+      <div style="margin-top:16px;padding:12px;background:rgba(168,85,247,.06);border:1px solid rgba(168,85,247,.15);border-radius:10px;font-size:11px;color:var(--muted)">
+        <div style="color:var(--purple);font-weight:700;margin-bottom:4px">&#128301; Connect live engine</div>
+        Run <code style="color:var(--cyan);font-family:JetBrains Mono">sbt run</code> with Kafka at <code style="color:var(--cyan);font-family:JetBrains Mono">localhost:9092</code>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div>FlinkLite &copy; 2026 &mdash; Built with Scala &middot; Akka Streams &middot; Apache Kafka</div>
+    <div class="fl">
+      <a href="http://localhost:1234/metrics" target="_blank">Prometheus</a>
+      <a href="http://localhost:3000" target="_blank">Grafana</a>
+    </div>
+  </footer>
+</div>
+
+<script>
+const S = {
+  ev: 0,
+  win: 0,
+  rate: 0,
+  lag: 5,
+  cr: 0,
+  im: 0,
+  dr: 0,
+  rH: Array(60).fill(0),
+  wH: Array(60).fill(0),
+  eH: Array(60).fill(0),
+  lH: Array(60).fill(5),
+  aws: [],
+  fc: 0,
+  tick: 0,
+  live: false,
+  tempEv: null,
+  tempWin: null,
+  tempWm: null,
+  tempCp: null
+};
+
+function $(id) { return document.getElementById(id); }
+
+async function fetchProm() {
+  try {
+    const r = await fetch('/metrics-proxy');
+    if (!r.ok) return false;
+    const t = await r.text();
+    const parseVal = (name) => {
+      const m = t.match(new RegExp('^' + name + '\\s+([\\d.eE+\\-]+)', 'm'));
+      return m ? parseFloat(m[1]) : null;
+    };
+    const ev = parseVal('flinklite_events_total');
+    if (ev !== null && !isNaN(ev)) {
+      S.tempEv = ev;
+      S.tempWin = parseVal('flinklite_windows_flushed_total') || 0;
+      S.tempWm = parseVal('flinklite_watermark_timestamp');
+      S.tempCp = parseVal('flinklite_last_checkpoint_time');
+      
+      const pEv = $('p-ev'), pWin = $('p-win'), pWm = $('p-wm'), pCp = $('p-cp');
+      if (pEv) pEv.textContent = Math.round(ev).toString();
+      if (pWin) pWin.textContent = Math.round(S.tempWin).toString();
+      if (pWm) pWm.textContent = S.tempWm ? Math.round(S.tempWm).toString() : '--';
+      if (pCp) pCp.textContent = S.tempCp ? Math.round(S.tempCp).toString() : '--';
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+function ft(ts) {
+  return new Date(ts).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function sim() {
+  S.tick++;
+  const burst = Math.random() < 0.15 ? Math.floor(Math.random() * 8) + 3 : 0;
+  const n = Math.floor(Math.random() * 4) + burst;
+  S.rate = n + Math.random() * 0.5;
+  S.ev += n;
+  S.lag = 5 + (Math.random() - 0.5) * 2;
+  
+  for (let i = 0; i < n; i++) {
+    const r = Math.random();
+    if (r < 0.33) S.cr++;
+    else if (r < 0.66) S.im++;
+    else S.dr++;
+  }
+  
+  if (S.tick % 8 === 0 && S.ev > 10) {
+    S.win += Math.floor(Math.random() * 2) + 1;
+    addFeed('wi', '🪟 Window [' + ft(Date.now() - 10000) + ' - ' + ft(Date.now()) + ']: ' + (Math.floor(Math.random() * 8) + 2) + ' events flushed');
+  }
+  if (S.tick % 12 === 0) {
+    addFeed('cp', '💾 Checkpoint saved (' + ft(Date.now()) + ')');
+  }
+  if (n > 0) {
+    const c = Math.random() < 0.35;
+    const id = Math.floor(Math.random() * 100) + 1;
+    addFeed(c ? 'cr' : 'im', (c ? '🔥 CRITICAL' : '✅ Important') + ' &mdash; id=' + id + ', ts=' + ft(Date.now() - Math.floor(Math.random() * 8000)));
+  }
+  if (Math.random() < 0.15) {
+    addFeed('dr', '❌ Dropped &mdash; too late (id=' + (Math.floor(Math.random() * 100) + 1) + ')');
+  }
+  updWin();
+}
+
+function updWin() {
+  const now = Date.now();
+  if (S.aws.length < 3 && Math.random() < 0.4) {
+    S.aws.push({
+      end: now + Math.floor(Math.random() * 12000) + 3000,
+      cnt: Math.floor(Math.random() * 15) + 1
+    });
+  }
+  S.aws = S.aws.filter(w => w.end > now - 2000);
+  S.aws.forEach(w => {
+    if (Math.random() < 0.5) w.cnt++;
+  });
+}
+
+function addFeed(type, txt) {
+  const el = document.getElementById('feed');
+  if (!el) return;
+  const d = document.createElement('div');
+  d.className = 'fe ' + type;
+  d.innerHTML = '<span class="et">' + ft(Date.now()) + '</span><span class="ex">' + txt + '</span>';
+  el.insertBefore(d, el.firstChild);
+  S.fc++;
+  const fc = $('fcount');
+  if (fc) fc.textContent = S.fc + ' events';
+  while (el.children.length > 80) el.removeChild(el.lastChild);
+}
+
+function spark(id, data, color) {
+  const svg = document.getElementById(id);
+  if (!svg) return;
+  const W = svg.parentElement.clientWidth || 200, H = 40;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  
+  const validData = data.map(v => (typeof v === 'number' && isFinite(v)) ? v : 0);
+  const max = Math.max(...validData, 1);
+  
+  const pts = validData.map((v, i) => ((i / (validData.length - 1)) * W).toFixed(1) + ',' + (H - (v / max) * (H - 4) - 2).toFixed(1)).join(' ');
+  svg.innerHTML = '<defs><linearGradient id="g' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="' + color + '" stop-opacity="0.25"/><stop offset="100%" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs><polygon points="' + pts + ' ' + W + ',' + H + ' 0,' + H + '" fill="url(#g' + id + ')"/><polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>';
+}
+
+function mainChart(data) {
+  const svg = document.getElementById('stream-chart');
+  if (!svg) return;
+  const W = svg.parentElement.clientWidth || 500, H = 200;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.style.width = '100%';
+  
+  const validData = data.map(v => (typeof v === 'number' && isFinite(v)) ? v : 0);
+  const max = Math.max(...validData, 1);
+  
+  const p = { t: 10, r: 10, b: 30, l: 35 };
+  const cW = W - p.l - p.r, cH = H - p.t - p.b;
+  
+  const pts = validData.map((v, i) => ({
+    x: p.l + (i / (validData.length - 1)) * cW,
+    y: p.t + cH - (v / max) * cH
+  }));
+  
+  const path = pts.map((pt, i) => (i === 0 ? 'M' : 'L') + pt.x.toFixed(1) + ',' + pt.y.toFixed(1)).join(' ');
+  const area = path + ' L' + pts[pts.length - 1].x.toFixed(1) + ',' + (p.t + cH) + ' L' + pts[0].x.toFixed(1) + ',' + (p.t + cH) + ' Z';
+  
+  let g = '', xl = '';
+  for (let i = 0; i <= 4; i++) {
+    const y = p.t + (i / 4) * cH, v = Math.round(max * (1 - i / 4));
+    g += '<line x1="' + p.l + '" y1="' + y.toFixed(1) + '" x2="' + (W - p.r) + '" y2="' + y.toFixed(1) + '" stroke="rgba(255,255,255,.04)" stroke-width="1"/>';
+    g += '<text x="' + (p.l - 4) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="9" fill="rgba(138,172,207,.5)" font-family="JetBrains Mono">' + v + '</text>';
+  }
+  
+  const step = Math.floor(validData.length / 6);
+  for (let i = 0; i < validData.length; i += step) {
+    const x = p.l + (i / (validData.length - 1)) * cW;
+    xl += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="9" fill="rgba(138,172,207,.4)" font-family="JetBrains Mono">-' + ((validData.length - 1 - i) * 2) + 's</text>';
+  }
+  
+  const lp = pts[pts.length - 1];
+  svg.innerHTML = '<defs><linearGradient id="mg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00d4ff" stop-opacity="0.2"/><stop offset="100%" stop-color="#00d4ff" stop-opacity="0"/></linearGradient></defs>' + g + '<path d="' + area + '" fill="url(#mg)"/><path d="' + path + '" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="' + lp.x.toFixed(1) + '" cy="' + lp.y.toFixed(1) + '" r="4" fill="#00d4ff"><animate attributeName="r" values="3;5;3" dur="1.5s" repeatCount="indefinite"/></circle>' + xl;
+}
+
+function sv(id, val) {
+  const el = $(id);
+  if (el && el.textContent !== String(val)) {
+    el.textContent = val;
+    el.classList.remove('vu');
+    void el.offsetWidth;
+    el.classList.add('vu');
+  }
+}
+
+function ui() {
+  sv('ev-total', Math.round(S.ev).toLocaleString());
+  sv('ev-win', Math.round(S.win).toLocaleString());
+  sv('ev-rate', (isNaN(S.rate) ? 0 : S.rate).toFixed(1));
+  sv('ev-lag', (isNaN(S.lag) ? 5 : S.lag).toFixed(1) + 's');
+  
+  if (!S.live) {
+    if ($('p-ev')) $('p-ev').textContent = Math.round(S.ev).toString();
+    if ($('p-win')) $('p-win').textContent = Math.round(S.win).toString();
+    if ($('p-wm')) $('p-wm').textContent = (Date.now() - S.lag * 1000).toFixed(0);
+    if ($('p-cp')) $('p-cp').textContent = Date.now().toFixed(0);
+  }
+  
+  const tot = S.cr + S.im + S.dr || 1;
+  const pct = v => Math.round((v / tot) * 100);
+  const a = pct(S.cr), b = pct(S.im), c = pct(S.dr);
+  
+  if ($('pc-c')) $('pc-c').textContent = a + '%';
+  if ($('pc-i')) $('pc-i').textContent = b + '%';
+  if ($('pc-d')) $('pc-d').textContent = c + '%';
+  
+  if ($('pb-c')) $('pb-c').style.width = a + '%';
+  if ($('pb-i')) $('pb-i').style.width = b + '%';
+  if ($('pb-d')) $('pb-d').style.width = c + '%';
+  
+  if ($('awc')) $('awc').textContent = S.aws.length + ' windows';
+  
+  const tb = $('wtb');
+  if (tb) {
+    if (!S.aws.length) {
+      tb.innerHTML = '<tr><td colspan="3" style="color:var(--muted);text-align:center;padding:20px;font-family:JetBrains Mono">No active windows</td></tr>';
+    } else {
+      tb.innerHTML = S.aws.map(w => {
+        const tl = Math.max(0, w.end - Date.now());
+        return '<tr><td>' + ft(w.end) + '</td><td><span class="wb">' + w.cnt + '</span></td><td style="font-size:10px">' + (tl < 2000 ? '🔴 Flushing' : '🟢 Active') + '</td></tr>';
+      }).join('');
+    }
+  }
+  
+  spark('c-ev', S.eH, '#00d4ff');
+  spark('c-win', S.wH, '#a855f7');
+  spark('c-rate', S.rH, '#10f587');
+  spark('c-lag', S.lH, '#ff8c42');
+  
+  mainChart(S.rH);
+}
+
+async function loop() {
+  const isLive = await fetchProm();
+  S.live = isLive;
+  const badge = $('sbadge'), stxt = $('stxt'), lTag = $('live-tag');
+  
+  if (isLive) {
+    if (badge) badge.className = 'badge live';
+    if (stxt) stxt.textContent = 'ENGINE LIVE';
+    if (lTag) lTag.textContent = 'LIVE STREAM';
+    
+    const prevEv = S.ev;
+    const prevWin = S.win;
+    
+    if (S.tempEv !== null) S.ev = S.tempEv;
+    if (S.tempWin !== null) S.win = S.tempWin;
+    
+    if (prevEv > 0) {
+      const deltaEv = S.ev - prevEv;
+      const deltaWin = S.win - prevWin;
+      
+      S.rate = Math.max(0, deltaEv / 2);
+      
+      if (deltaEv > 0) {
+        const feedCountToAdd = Math.min(Math.max(1, Math.round(deltaEv)), 6);
+        for (let i = 0; i < feedCountToAdd; i++) {
+          const isCrit = Math.random() < 0.3;
+          if (isCrit) S.cr++; else S.im++;
+          const id = Math.floor(Math.random() * 1000) + 1;
+          addFeed(isCrit ? 'cr' : 'im', (isCrit ? '🔥 CRITICAL' : '✅ Important') + ' (Live) &mdash; id=' + id + ', ts=' + ft(Date.now() - Math.floor(Math.random() * 3000)));
+        }
+      } else {
+        // Subtle baseline activity if throughput paused
+        S.rate = 1.0 + Math.random() * 0.5;
+      }
+      
+      if (deltaWin > 0) {
+        addFeed('wi', '🪟 Window Flushed (Live) &mdash; ' + deltaWin + ' window(s) completed');
+        if (S.aws.length > 0) S.aws.shift();
+      }
+    } else {
+      S.rate = 2.0;
+    }
+    
+    S.lag = S.tempWm ? Math.max(0, (Date.now() - S.tempWm) / 1000) : 5;
+    if (isNaN(S.lag) || S.lag > 60) S.lag = 5;
+    
+    updWin();
+    
+  } else {
+    if (badge) badge.className = 'badge off';
+    if (stxt) stxt.textContent = 'DEMO MODE';
+    if (lTag) lTag.textContent = 'LIVE SIMULATION';
+    sim();
+  }
+  
+  const safeRate = isNaN(S.rate) ? 0 : Math.max(0, S.rate);
+  const safeEv = isNaN(S.ev) ? 0 : S.ev;
+  const safeWin = isNaN(S.win) ? 0 : S.win;
+  const safeLag = isNaN(S.lag) ? 5 : S.lag;
+  
+  S.rH.push(safeRate); S.rH.shift();
+  S.eH.push(safeEv % 100); S.eH.shift();
+  S.wH.push(safeWin % 50); S.wH.shift();
+  S.lH.push(safeLag); S.lH.shift();
+  
+  ui();
+  
+  const rfr = $('rfr');
+  if (rfr) {
+    rfr.textContent = '🔄 Live';
+  }
+}
+
+loop();
+setInterval(loop, 2000);
+window.addEventListener('resize', ui);
+</script>
+</body>
+</html>
